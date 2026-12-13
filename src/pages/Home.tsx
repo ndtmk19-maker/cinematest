@@ -10,7 +10,7 @@ import { dayName, dayNum, hhmm, monthName } from '../lib/format'
 import { useI18n } from '../lib/i18n'
 import { go } from '../lib/router'
 import { useDB } from '../lib/store'
-import { setStageMovie, stage } from '../three/stage'
+import { preloadPosters, setStageMovie, stage } from '../three/stage'
 
 const Auditorium = lazy(() => import('../three/Auditorium'))
 
@@ -26,6 +26,10 @@ function Hero() {
   const [trailer, setTrailer] = useState<Movie | null>(null)
   const shows = useDB((d) => d.showtimes)
   const nextShows = useMemo(() => shows.filter((s) => s.published && s.date === PROGRAM_META.from).slice(0, 16), [shows])
+
+  useEffect(() => {
+    preloadPosters(featured.map((m) => m.poster))
+  }, [featured])
 
   useEffect(() => {
     setStageMovie(null)
@@ -89,10 +93,10 @@ function Hero() {
           <div className="flex flex-col items-start justify-between gap-6 md:flex-row md:items-end">
             <div>
               <Kicker className="text-bone/70">{t('now_showing')} · TMV Garden City</Kicker>
-              <div key={current?.id} className="mt-2 line-clamp-2 font-display text-[8.5vw] font-black uppercase leading-[0.9] tracking-tight md:line-clamp-none md:text-7xl md:leading-[0.85]" style={{ fontVariationSettings: "'wdth' 80", animation: 'fadeUp .8s both' }}>
+              <div key={current?.id} className="mt-2 line-clamp-2 font-display text-[8.5vw] font-black uppercase leading-[0.9] tracking-tight md:line-clamp-none md:text-7xl md:leading-[0.85]" style={{ fontVariationSettings: "'wdth' 80", animation: 'titleIn .35s ease-out both' }}>
                 {current?.title}
               </div>
-              <style>{`@keyframes fadeUp { from { opacity: 0; transform: translateY(20px); filter: blur(8px) } to { opacity: 1; transform: none; filter: none } }`}</style>
+              <style>{`@keyframes titleIn { from { opacity: 0.25; transform: translateY(10px) } to { opacity: 1; transform: none } }`}</style>
             </div>
             <div className="flex gap-3">
               {current?.trailer && (
@@ -166,7 +170,7 @@ function FilmStrip() {
                 <span>KODAK 5219 · TMV</span>
               </div>
               <div className="overflow-hidden rounded-sm transition duration-700 group-hover:-translate-y-2">
-                <Poster m={m} />
+                <Poster m={m} eager />
               </div>
               <div className="mt-3 flex items-center justify-between text-xs text-bone/60">
                 <span>{m.genres.join(' / ')}</span>
@@ -191,6 +195,9 @@ function Week() {
   const movies = useDB((d) => d.movies)
   const days = [...new Set(shows.map((s) => s.date))].sort()
   const [day, setDay] = useState(days[0])
+  useEffect(() => {
+    preloadPosters(PROGRAM_META.images)
+  }, [])
   // The official poster published by TMV for the selected day only.
   const poster = PROGRAM_META.images.find((img) => day && img.includes(`-${dayNum(day)}-`))
   return (
@@ -223,7 +230,7 @@ function Week() {
                 <span className="flex-1 font-mono text-[10px] uppercase tracking-[0.2em] text-bone/70">Affiche officielle · {dayName(day, lang)} {dayNum(day)}</span>
                 <span className="pe-2 font-mono text-lg text-marquee transition group-open:rotate-45">+</span>
               </summary>
-              <img key={poster} src={poster} alt={`Programme officiel TMV — ${day}`} className="w-full" style={{ animation: 'fadeUp .6s both' }} />
+              <img key={poster} src={poster} alt={`Programme officiel TMV — ${day}`} decoding="async" className="w-full" />
             </details>
           )}
           <ProgramList shows={shows.filter((s) => s.date === day)} movies={movies} />
@@ -232,7 +239,7 @@ function Week() {
           {poster ? (
             <a href={poster} target="_blank" rel="noreferrer" className="group block">
               <div className="overflow-hidden rounded-xl border border-marquee/40 shadow-[0_30px_100px_rgba(123,44,255,.25)]">
-                <img key={poster} src={poster} alt={`Programme officiel TMV — ${day}`} className="w-full transition duration-700 group-hover:scale-[1.02]" style={{ animation: 'fadeUp .7s both' }} />
+                <img key={poster} src={poster} alt={`Programme officiel TMV — ${day}`} decoding="async" className="w-full transition duration-300 group-hover:scale-[1.02]" />
               </div>
               <div className="mt-3 flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.2em] text-ash">
                 <span>
@@ -259,7 +266,7 @@ function EventsTeaser() {
       <div className="mx-auto grid grid-cols-1 max-w-[1600px] gap-6 px-5 md:grid-cols-[1.3fr_1fr] md:px-10">
         {ninho && (
           <Link to={`/evenement/${ninho.id}`} className="group relative block min-h-[70vh] overflow-hidden rounded-sm">
-            <img src={ninho.image} alt="Entrée de TMV Cinemas Garden City lors de la projection du documentaire Ninho" className="absolute inset-0 h-full w-full object-cover transition duration-[2s] group-hover:scale-105" />
+            <img src={ninho.image} alt="Entrée de TMV Cinemas Garden City lors de la projection du documentaire Ninho" decoding="async" className="absolute inset-0 h-full w-full object-cover transition duration-[2s] group-hover:scale-105" />
             <div className="absolute inset-0 bg-gradient-to-t from-black via-black/30 to-transparent" />
             <div className="absolute start-5 top-5"><SourceTag label="Photo officielle TMV" /></div>
             <div className="absolute inset-x-0 bottom-0 p-6 md:p-10">
@@ -273,7 +280,7 @@ function EventsTeaser() {
         )}
         {algiers && (
           <Link to={`/evenement/${algiers.id}`} className="group relative block min-h-[70vh] overflow-hidden rounded-sm bg-[#f3efe2] text-[#1d4f9c]">
-            <img src={algiers.image} alt="Affiche des 60 ans de La Bataille d’Alger" className="absolute inset-0 h-full w-full object-cover object-top mix-blend-multiply transition duration-[2s] group-hover:scale-105" />
+            <img src={algiers.image} alt="Affiche des 60 ans de La Bataille d’Alger" decoding="async" className="absolute inset-0 h-full w-full object-cover object-top mix-blend-multiply transition duration-[2s] group-hover:scale-105" />
             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#f3efe2] via-[#f3efe2]/90 to-transparent p-6 pt-24 md:p-10">
               <Kicker className="text-[#1d4f9c]/70">Sondage TMV · 1966 – 2026</Kicker>
               <div className="mt-2 font-serif text-4xl italic leading-none md:text-5xl">Voulez-vous revoir La Bataille d’Alger sur grand écran ?</div>

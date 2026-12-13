@@ -73,14 +73,29 @@ export function DemoBanner() {
 }
 
 /** Typographic one-sheet in the film's own palette, using the official trailer still when available. */
-export function Poster({ m, className = '', still = true, size = 'md' }: { m: Movie; className?: string; still?: boolean; size?: 'sm' | 'md' | 'lg' }) {
+export function Poster({ m, className = '', still = true, size = 'md', eager = false }: { m: Movie; className?: string; still?: boolean; size?: 'sm' | 'md' | 'lg'; eager?: boolean }) {
   const [ok, setOk] = useState(true)
   const [posterOk, setPosterOk] = useState(true)
   const title = size === 'sm' ? 'text-lg' : size === 'lg' ? 'text-5xl' : 'text-2xl'
   if (m.poster && posterOk)
     return (
       <div className={'relative aspect-[2/3] overflow-hidden ' + className} style={{ background: m.palette.bg }}>
-        <img src={m.poster} onError={() => setPosterOk(false)} alt={`Affiche officielle — ${m.title}`} loading="lazy" className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-[1.04]" />
+        {/* Stylized palette/title base visible immediately while the poster image decodes */}
+        <div className="absolute inset-0 flex flex-col justify-end p-4" style={{ background: `radial-gradient(120% 80% at 50% 0%, ${m.palette.accent}22, transparent 60%)` }}>
+          <div className={`font-display font-black uppercase leading-[0.9] tracking-tight text-white/80 ${title}`} style={{ fontVariationSettings: "'wdth' 80" }}>
+            {m.title}
+          </div>
+          <div className="mt-3 h-[3px] w-10" style={{ background: m.palette.accent }} />
+        </div>
+        <img
+          src={m.poster}
+          onError={() => setPosterOk(false)}
+          alt={`Affiche officielle — ${m.title}`}
+          loading={eager ? 'eager' : 'lazy'}
+          decoding="async"
+          fetchPriority={eager ? 'high' : 'auto'}
+          className="absolute inset-0 h-full w-full object-cover transition duration-700 group-hover:scale-[1.04]"
+        />
         <div className="pointer-events-none absolute inset-0 ring-1 ring-inset ring-white/10" />
       </div>
     )
@@ -125,7 +140,7 @@ export function Reveal({ children, className = '', delay = 0 }: { children: Reac
   const ref = useRef<HTMLDivElement>(null)
   const [on, setOn] = useState(false)
   useEffect(() => {
-    const io = new IntersectionObserver(([e]) => e.isIntersecting && (setOn(true), io.disconnect()), { threshold: 0.15 })
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && (setOn(true), io.disconnect()), { threshold: 0.08, rootMargin: '80px' })
     ref.current && io.observe(ref.current)
     return () => io.disconnect()
   }, [])
@@ -133,7 +148,7 @@ export function Reveal({ children, className = '', delay = 0 }: { children: Reac
     <div
       ref={ref}
       className={className}
-      style={{ transition: `opacity 1s ${delay}s, filter 1.1s ${delay}s, transform 1.1s cubic-bezier(.2,.8,.1,1) ${delay}s`, opacity: on ? 1 : 0, filter: on ? 'blur(0)' : 'blur(10px)', transform: on ? 'none' : 'translateY(30px)' }}
+      style={{ transition: `opacity .45s ${delay}s, filter .5s ${delay}s, transform .55s cubic-bezier(.2,.8,.1,1) ${delay}s`, opacity: on ? 1 : 0, filter: on ? 'blur(0)' : 'blur(4px)', transform: on ? 'none' : 'translateY(18px)' }}
     >
       {children}
     </div>

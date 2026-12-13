@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { Hall } from '../data/types'
 import { getDB } from '../lib/store'
-import { stage } from './stage'
+import { getPosterImage, preloadPosters, stage } from './stage'
 
 /*
  * Illustrative reconstruction of a TMV auditorium: red ergonomic seats on stepped tiers, black acoustic walls,
@@ -109,17 +109,29 @@ function Tiers({ layout }: { layout: Layout }) {
   )
 }
 
-// Poster images (same-origin, /public/posters) cached for the screen texture.
-const posterCache = new Map<string, HTMLImageElement>()
-function posterImage(src: string, onLoad: () => void) {
-  let img = posterCache.get(src)
-  if (!img) {
-    img = new Image()
-    img.src = src
-    posterCache.set(src, img)
+// Tiny offscreen canvas for fast ambient poster-backdrop blur without expensive full-res CPU filters.
+let blurCanvas: HTMLCanvasElement | null = null
+function drawBlurredBackdrop(g: CanvasRenderingContext2D, poster: HTMLImageElement, W: number, H: number) {
+  if (!blurCanvas) {
+    blurCanvas = document.createElement('canvas')
+    blurCanvas.width = 96
+    blurCanvas.height = 40
   }
-  if (!img.complete) img.addEventListener('load', onLoad, { once: true })
-  return img.complete && img.naturalWidth ? img : null
+  const bw = blurCanvas.width
+  const bh = blurCanvas.height
+  const bg = blurCanvas.getContext('2d')!
+  const cover = Math.max(bw / poster.naturalWidth, bh / poster.naturalHeight)
+  const dw = poster.naturalWidth * cover
+  const dh = poster.naturalHeight * cover
+  bg.clearRect(0, 0, bw, bh)
+  bg.filter = 'brightness(0.45) saturate(1.25)'
+  bg.drawImage(poster, (bw - dw) / 2, (bh - dh) / 2, dw, dh)
+  bg.filter = 'none'
+  g.save()
+  g.imageSmoothingEnabled = true
+  g.imageSmoothingQuality = 'high'
+  g.drawImage(blurCanvas, 0, 0, W, H)
+  g.restore()
 }
 
 function drawScreen(canvas: HTMLCanvasElement, redraw: () => void) {
@@ -127,28 +139,35 @@ function drawScreen(canvas: HTMLCanvasElement, redraw: () => void) {
   const W = canvas.width
   const H = canvas.height
   const m = stage.movie
-  const poster = m?.poster ? posterImage(m.poster, redraw) : null
+  const poster = m?.poster ? getPosterImage(m.poster, redraw) : null
   if (m && poster) {
     // Blurred poster fills the scope frame; the sharp one-sheet stands centred at full height.
     g.fillStyle = m.palette.bg
     g.fillRect(0, 0, W, H)
-    const cover = Math.max(W / poster.naturalWidth, H / poster.naturalHeight)
-    g.save()
-    g.filter = 'blur(40px) brightness(0.45) saturate(1.2)'
-    g.drawImage(poster, (W - poster.naturalWidth * cover) / 2, (H - poster.naturalHeight * cover) / 2, poster.naturalWidth * cover, poster.naturalHeight * cover)
-    g.restore()
+    drawBlurredBackdrop(g, poster, W, H)
     const ph = H * 0.94
     const pw = (poster.naturalWidth / poster.naturalHeight) * ph
     g.shadowColor = 'rgba(0,0,0,0.7)'
-    g.shadowBlur = 60
+    g.shadowBlur = 32
     g.drawImage(poster, (W - pw) / 2, (H - ph) / 2, pw, ph)
     g.shadowBlur = 0
     return
   }
   if (m) {
-    // Poster still decoding: keep the screen dark (a projector warming up) rather than flashing the title.
-    g.fillStyle = '#000'
+    // Poster still loading: show the film's palette & title immediately so the screen is never blank black.
+    const grad = g.createRadialGradient(W / 2, H * 0.35, 0, W / 2, H * 0.5, W * 0.65)
+    grad.addColorStop(0, m.palette.accent + '44')
+    grad.addColorStop(1, m.palette.bg)
+    g.fillStyle = m.palette.bg
     g.fillRect(0, 0, W, H)
+    g.fillStyle = grad
+    g.fillRect(0, 0, W, H)
+    g.textAlign = 'center'
+    g.fillStyle = '#f2eee8'
+    g.font = `900 ${Math.round(H * 0.14)}px Archivo, sans-serif`
+    g.fillText(m.title.toUpperCase().slice(0, 32), W / 2, H * 0.52)
+    g.fillStyle = m.palette.accent
+    g.fillRect(W / 2 - 48, H * 0.6, 96, 4)
     return
   }
   // No film yet: the TMV logo on its light streaks.
@@ -182,8 +201,8 @@ function drawScreen(canvas: HTMLCanvasElement, redraw: () => void) {
 function Screen() {
   const { canvas, tex } = useMemo(() => {
     const c = document.createElement('canvas')
-    c.width = 2048
-    c.height = Math.round((2048 * SCREEN_H) / SCREEN_W)
+    c.width = 1280
+    c.height = Math.round((1280 * SCREEN_H) / SCREEN_W)
     const t = new THREE.CanvasTexture(c)
     t.colorSpace = THREE.SRGBColorSpace
     return { canvas: c, tex: t }
@@ -192,7 +211,10 @@ function Screen() {
   const light = useRef<THREE.PointLight>(null!)
   useEffect(() => {
     // Preload every poster up front so the first film on screen is already decoded.
-    getDB().movies.forEach((mv) => mv.poster && posterImage(mv.poster, () => (ver.current = -1))?.decode?.().catch(() => {}))
+    preloadPosters(
+      getDB().movies.map((mv) => mv.poster),
+      () => (ver.current = -1),
+    )
     document.fonts?.ready.then(() => {
       ver.current = -1
     })
