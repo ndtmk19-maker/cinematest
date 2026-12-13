@@ -41,9 +41,6 @@ export default function Footer() {
         </div>
         <div className="mt-24 flex flex-col items-start justify-between gap-6 border-t border-white/10 pt-8 md:flex-row md:items-end">
           <Wordmark className="text-[22vw] leading-none text-white/[0.06] md:text-[15vw]" />
-          <p className="max-w-md font-mono text-[10px] uppercase leading-relaxed tracking-[0.16em] text-ash">
-            Programme et informations : sources officielles TMV (site, Facebook). Métadonnées films : Wikipédia / bandes-annonces officielles YouTube. Réservations : environnement de démonstration. Reconstructions 3D illustratives.
-          </p>
         </div>
       </div>
     </footer>
