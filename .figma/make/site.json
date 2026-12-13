@@ -1,0 +1,10 @@
+{
+  "description": "Discover TMV Cinemas’ movies, schedules, events and cinema details, then reserve seats and plan your next movie outing in Algeria.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
